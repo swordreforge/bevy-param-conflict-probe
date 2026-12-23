@@ -1,8 +1,8 @@
-# Bevy 0.20.x 系统参数冲突测试期检测插件 — 设计与后续计划
+# Bevy 0.18.x 系统参数冲突测试期检测插件 — 设计与后续计划
 
-- 存档版本：`bevy-param-conflict-probe` **0.3.0**（对应 Bevy 0.20.x，最低 0.20.0）
-- 目标版本：Bevy 0.20.x（原型在 0.20.1 上验证）
-- 历史版本线：`0.1.x` 支持到 Bevy 0.18.x（不在本存档内；见 `docs/versioning.md`）
+- 存档版本：`bevy-param-conflict-probe` **0.1.0**（对应 Bevy 0.18.x，最低 0.18.0）
+- 目标版本：Bevy 0.18.x（验证环境解析到 Bevy 0.18.1）
+- 其他版本线：`0.3.x` 对应 Bevy 0.20.x（`main` 分支 / tag `v0.3.0`；见 `docs/versioning.md`）
 - 状态：**P0、P1 已完成**（P1 的真实项目项用 `MinimalPlugins + LogPlugin + StatesPlugin` 冒烟验证，
   完整 `DefaultPlugins` / 渲染 / 音频环境仍待真实项目跑一轮），22 个测试全部通过
 - 代码位置：
@@ -10,6 +10,10 @@
   - `src/lib.rs`（插件与扫描实现）
   - `tests/probe.rs`（验证测试）
   - `CHANGELOG.md`、`README.md`、`docs/versioning.md`（版本与存档说明）
+
+> 0.18.x 适配点：`SystemParam::init_access` 使用 `FilteredAccessSet`、`System::initialize`
+> 返回 `FilteredAccessSet`（插件忽略返回值）、observer 测试使用 `On<Add, A>`；
+> 核心扫描逻辑与 0.20 版一致，详见 `docs/versioning.md`。
 
 ## 1. 背景
 
@@ -90,7 +94,7 @@ observer 注册/flush、world.run_system、SystemState::new、之后动态 run �
        -> 原样转发给之前的 hook（panic 行为不变）
 ```
 
-### 2.2 使用的 Bevy 0.20 公开 API
+### 2.2 使用的 Bevy 0.18 公开 API
 
 | 用途 | API |
 | --- | --- |
@@ -235,21 +239,21 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
 依赖要求：
 
 - 运行依赖：
-  - `bevy_app = "0.20.0"`（最低 0.20.0，兼容 0.20.x）
-  - `bevy_ecs = { version = "0.20.0", features = ["debug", "multi_threaded"] }`
-  - `bevy_utils = "0.20.0"`（探测 debug feature）
+  - `bevy_app = "0.18.0"`（最低 0.18.0，兼容 0.18.x）
+  - `bevy_ecs = { version = "0.18.0", features = ["debug", "multi_threaded"] }`
+  - `bevy_utils = "0.18.0"`（探测 debug feature）
   - `log = "0.4"`
   - 可选：Cargo feature `tracing`（启用后报告同时发 `tracing` 事件）
   - **必须开启 `debug` feature**，否则系统名与冲突类型名会显示为
     `<Enable the debug feature to see the name>`；插件 build 时会打印明确 warning，
     报告 `warnings` 字段也会包含提示。
 - 测试/验证额外使用（仅 dev-dependencies）：
-  - `bevy = { version = "0.20.0", default-features = false, features = ["bevy_state", "bevy_log", "multi_threaded", "std"] }`
+  - `bevy = { version = "0.18.0", default-features = false, features = ["bevy_state", "bevy_log", "multi_threaded", "std"] }`
   - `bevy_state = "0.20.0"`、`serde_json = "1"`
 
 ## 3. 当前验证结果
 
-`cargo test --offline` 共 22 个测试全部通过；`cargo test --offline --features tracing` 同样 22 个全部通过。
+`cargo test --offline` 共 23 个测试全部通过；`cargo test --offline --features tracing` 同样 23 个全部通过。
 
 ### 3.1 基础与 P0 测试（1–12）
 
@@ -279,7 +283,7 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
 12. `other_init_panics_are_separate_from_param_conflicts`
     - 自定义 `SystemParam` 非冲突 panic 进入 `other_init_panics`，不导致 helper 失败
 
-### 3.2 P1 新增测试（13–22）
+### 3.2 P1 与实机验证测试（13–23）
 
 13. `scan_scope_filters_schedules_and_systems`
     - 验证 `exclude_schedules` / `exclude_systems` / `include_schedules` / `include_systems`
@@ -308,9 +312,19 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
       + `LogPlugin` + `StatesPlugin`，并开启 `log_reports`
     - 无冲突、无 `other_init_panics`，Bevy 自身系统未被误报；
       `Startup`、`OnEnter(Menu)`、`Update` 正常执行；扫描覆盖 `Update` 与 `OnEnter` schedule
-22. `version_metadata_matches_bevy_020_archive_line`
-    - 校验 `PROBE_VERSION == "0.3.0"`、`SUPPORTED_BEVY_MINOR == "0.20"`，
+22. `version_metadata_matches_bevy_018_archive_line`
+    - 校验 `PROBE_VERSION == "0.1.0"`、`SUPPORTED_BEVY_MINOR == "0.18"`，
       确保存档版本与 Bevy 兼容线一致
+23. `extract_mainworld_panic_is_not_reported_as_init_panic`
+    - 模拟 Bevy `Extract<...>` 参数在提取上下文外初始化时的 `bevy_render::MainWorld`
+      缺失 panic，确认不会进入 `other_init_panics`
+
+### 3.3 外部真实项目验证
+
+4 个 Bevy 0.18.x 外部项目（bevy-2d-pixelperfect、Dead-Angle、baogames、castle-fight）
+验证结果：原有代码 0 个 B0001/B0002 冲突、0 个 `other_init_panics`；在 pixel perfect 2D 中
+临时注入 `Query<&mut Transform>` + `Query<&Transform>` 的 `Update` 系统后，`finish()` 阶段
+立即报告 B0001 并定位到 schedule/system。详细记录见 `docs/real-project-validation.md`。
 
 报告输出示例：
 
@@ -318,16 +332,16 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
 system parameter conflict scan [app `Main`]: 2 param conflict(s) (B0001/B0002) across 5 schedule(s)
   [error[B0001]] schedule `Update` / system `probe::conflicting_queries`
       error[B0001]: Query<&A> in system probe::conflicting_queries accesses component(s) A ...
-      at .../bevy_ecs-0.20.1/src/query/state.rs:216:13
+      at .../bevy_ecs-0.18.1/src/query/state.rs:216:13
   [error[B0002]] schedule `Update` / system `probe::conflicting_resources`
       error[B0002]: Res<probe::Counter> in system probe::conflicting_resources conflicts with a previous system parameter...
-      at .../bevy_ecs-0.20.1/src/system/system_param.rs:701:13
+      at .../bevy_ecs-0.18.1/src/system/system_param.rs:701:13
 ```
 
 fallback hook 输出示例：
 
 ```text
-[param-conflict-probe] uncaught system parameter conflict (error[B0001]) outside scanned schedules at .../bevy_ecs-0.20.1/src/query/state.rs:216:13: error[B0001]: Query<&A> in system ...
+[param-conflict-probe] uncaught system parameter conflict (error[B0001]) outside scanned schedules at .../bevy_ecs-0.18.1/src/query/state.rs:216:13: error[B0001]: Query<&A> in system ...
 ```
 
 ## 4. 准确度评估
