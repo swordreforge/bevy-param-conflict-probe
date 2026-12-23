@@ -421,6 +421,49 @@ unsafe impl SystemParam for PanickingParam {
 
 fn other_panic_system(_param: PanickingParam) {}
 
+struct ExtractLikeParam;
+
+// SAFETY: this test param never returns a value; it only exercises the panic
+// message raised by Bevy's `Extract<...>` params outside extraction.
+unsafe impl SystemParam for ExtractLikeParam {
+    type State = ();
+    type Item<'world, 'state> = ExtractLikeParam;
+
+    fn init_state(_world: &mut World) -> Self::State {}
+
+    fn init_access(
+        _state: &Self::State,
+        _system_meta: &mut SystemMeta,
+        _system_access: &mut SystemAccess,
+        _world: &mut World,
+    ) {
+        panic!("Requested resource bevy_extract::extract_plugin::MainWorld does not exist in the `World`.");
+    }
+
+    unsafe fn get_param<'world, 'state>(
+        _state: &'state mut Self::State,
+        _system_meta: &SystemMeta,
+        _world: UnsafeWorldCell<'world>,
+        _change_tick: Tick,
+    ) -> Result<Self::Item<'world, 'state>, SystemParamValidationError> {
+        Ok(ExtractLikeParam)
+    }
+}
+
+fn extract_like_system(_param: ExtractLikeParam) {}
+
+#[test]
+fn extract_mainworld_panic_is_not_reported_as_init_panic() {
+    let mut app = App::new();
+    app.add_systems(Update, extract_like_system);
+    let report = scan_app(&mut app);
+    assert!(report.is_clean(), "{report:#?}");
+    assert!(
+        report.other_init_panics.is_empty(),
+        "Extract<...> MainWorld panic should be ignored: {report:#?}"
+    );
+}
+
 #[test]
 fn other_init_panics_are_separate_from_param_conflicts() {
     let mut app = App::new();
@@ -738,7 +781,7 @@ fn system_names_enabled_in_test_build() {
 
 #[test]
 fn version_metadata_matches_bevy_020_archive_line() {
-    assert_eq!(PROBE_VERSION, "0.3.0");
+    assert_eq!(PROBE_VERSION, "0.3.1");
     assert_eq!(SUPPORTED_BEVY_MINOR, "0.20");
 }
 

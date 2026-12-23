@@ -1,15 +1,21 @@
 # Bevy 0.20.x 系统参数冲突测试期检测插件 — 设计与后续计划
 
-- 存档版本：`bevy-param-conflict-probe` **0.3.0**（对应 Bevy 0.20.x，最低 0.20.0）
-- 目标版本：Bevy 0.20.x（原型在 0.20.1 上验证）
-- 历史版本线：`0.1.x` 支持到 Bevy 0.18.x（不在本存档内；见 `docs/versioning.md`）
+- 存档版本：`bevy-param-conflict-probe` **0.3.1**（对应 Bevy 0.20.x，最低 0.20.0；`v0.3.0` 为早期存档）
+- 目标版本：Bevy 0.20.x（验证环境覆盖 0.20.0 与 0.20.1）
+- 其他版本线：`0.1.x` 对应 Bevy 0.18.x（`release/bevy-0.18` / tag `v0.1.0`）；`0.2.x` 对应 Bevy 0.19.x（`release/bevy-0.19` / tag `v0.2.0`）；见 `docs/versioning.md`
 - 状态：**P0、P1 已完成**（P1 的真实项目项用 `MinimalPlugins + LogPlugin + StatesPlugin` 冒烟验证，
-  完整 `DefaultPlugins` / 渲染 / 音频环境仍待真实项目跑一轮），22 个测试全部通过
+  已在 0.18 / 0.19 / 0.20 三条线上用外部真实项目验证），23 个测试全部通过
 - 代码位置：
   - `Cargo.toml`
   - `src/lib.rs`（插件与扫描实现）
   - `tests/probe.rs`（验证测试）
   - `CHANGELOG.md`、`README.md`、`docs/versioning.md`（版本与存档说明）
+
+> 0.20.x 适配点：`SystemParam::init_access` 使用 `SystemAccess`、`System::initialize`
+> 返回 `SystemAccess`、`SystemParam::get_param` 返回
+> `Result<Self::Item, SystemParamValidationError>`、observer 测试使用 `On<Add<A>>`；
+> Render Extract 上下文 panic 的资源路径为 `bevy_extract::extract_plugin::MainWorld`
+> （0.18/0.19 为 `bevy_render::MainWorld`）；核心扫描逻辑与 0.18 / 0.19 版一致，详见 `docs/versioning.md`。
 
 ## 1. 背景
 
@@ -249,7 +255,7 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
 
 ## 3. 当前验证结果
 
-`cargo test --offline` 共 22 个测试全部通过；`cargo test --offline --features tracing` 同样 22 个全部通过。
+`cargo test --offline` 共 23 个测试全部通过；`cargo test --offline --features tracing` 同样 23 个全部通过。
 
 ### 3.1 基础与 P0 测试（1–12）
 
@@ -279,7 +285,7 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
 12. `other_init_panics_are_separate_from_param_conflicts`
     - 自定义 `SystemParam` 非冲突 panic 进入 `other_init_panics`，不导致 helper 失败
 
-### 3.2 P1 新增测试（13–22）
+### 3.2 P1 与实机验证测试（13–23）
 
 13. `scan_scope_filters_schedules_and_systems`
     - 验证 `exclude_schedules` / `exclude_systems` / `include_schedules` / `include_systems`
@@ -309,8 +315,29 @@ let uncaught = take_uncaught_param_conflicts(); // Vec<UncaughtParamConflict>
     - 无冲突、无 `other_init_panics`，Bevy 自身系统未被误报；
       `Startup`、`OnEnter(Menu)`、`Update` 正常执行；扫描覆盖 `Update` 与 `OnEnter` schedule
 22. `version_metadata_matches_bevy_020_archive_line`
-    - 校验 `PROBE_VERSION == "0.3.0"`、`SUPPORTED_BEVY_MINOR == "0.20"`，
+    - 校验 `PROBE_VERSION == "0.3.1"`、`SUPPORTED_BEVY_MINOR == "0.20"`，
       确保存档版本与 Bevy 兼容线一致
+23. `extract_mainworld_panic_is_not_reported_as_init_panic`
+    - 模拟 Bevy `Extract<...>` 参数在提取上下文外初始化时的
+      `bevy_extract::extract_plugin::MainWorld` 缺失 panic，确认不会进入 `other_init_panics`
+      （判定条件同时兼容 0.18/0.19 的 `bevy_render::MainWorld`）
+
+### 3.3 外部真实项目验证
+
+- **0.20 线（0.3.1）**：
+  - `jbehadev/bluerush`（Bevy **0.20.0**，Cargo.lock 固定）：15 个 schedule，0 冲突 / 0 噪声；
+    `ParamConflictPlugin::default() + finish() + scan_all_apps` 下 Main 与 RenderExtractApp 均干净；
+    注入 `Query<&mut Transform>` + `Query<&Transform>` 的 `Update` 系统后立即报告 B0001
+  - `Min3r0/washing-monastic`（Bevy 0.20.1）：23 个 schedule，0 冲突 / 0 噪声
+  - `edbfi/icarus-bevy`（Bevy 0.20.1，headless server）：8 个 schedule，0 冲突 / 0 噪声
+- **0.19 线（0.2.0）**：`swordreforge/bevy-narcissu`（Bevy 0.19.0，27 个 schedule + RenderExtractApp）
+  与 `bevy_n3ri_os`（Bevy 0.19.1，默认与 `embed-assets` 两种模式各 15 个 schedule）均
+  0 冲突、0 `other_init_panics`。
+- **0.18 线（0.1.0）**：4 个 Bevy 0.18.x 外部项目（bevy-2d-pixelperfect、Dead-Angle、baogames、
+  castle-fight）均 0 冲突、0 误报；在 pixel perfect 2D 中临时注入 `Query<&mut Transform>` +
+  `Query<&Transform>` 的 `Update` 系统后，`finish()` 阶段立即报告 B0001 并定位到 schedule/system。
+
+详细记录见 `docs/real-project-validation.md`。
 
 报告输出示例：
 

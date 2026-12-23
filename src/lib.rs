@@ -19,11 +19,11 @@
 //! # Version compatibility
 //!
 //! This crate line (`0.3.x`) targets **Bevy 0.20.x** (minimum `0.20.0`).
-//! Earlier crate lines target earlier Bevy releases (historical `0.1.x`
-//! supports up to Bevy `0.18.x`). One crate version only supports one Bevy
-//! minor series; see `README.md` and `docs/versioning.md`.
+//! Other crate lines: `0.1.x` targets Bevy `0.18.x`; `0.2.x` targets Bevy
+//! `0.19.x`. One crate version only supports one Bevy minor series; see
+//! `README.md` and `docs/versioning.md`.
 
-/// Crate version of this detection plugin (`0.3.0` for the Bevy 0.20.x line).
+/// Crate version of this detection plugin (`0.3.x` for the Bevy 0.20.x line).
 pub const PROBE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Bevy minor series supported by this crate line.
@@ -897,6 +897,14 @@ fn record(
             message: panic.message,
             location: panic.location,
         }),
+        None if is_extract_context_panic(&panic.message) => {
+            // Bevy render extract systems initialize `Extract<...>` params by
+            // looking up the temporary `MainWorld` resource (`bevy_render::MainWorld`
+            // in 0.18/0.19, `bevy_extract::extract_plugin::MainWorld` in 0.20),
+            // which only exists while extraction is actually running. Scanning
+            // them outside that context panics in `init_state` before any
+            // conflict check; this is not an initialization bug in the app.
+        }
         None => report.other_init_panics.push(OtherInitPanic {
             schedule: schedule.to_string(),
             system: system.to_string(),
@@ -905,6 +913,14 @@ fn record(
             location: panic.location,
         }),
     }
+}
+
+/// Panics raised by `Extract<...>` params when initialized outside the
+/// extraction window (no `MainWorld` resource in the render world).
+fn is_extract_context_panic(message: &str) -> bool {
+    message.contains("Requested resource")
+        && message.contains("MainWorld")
+        && message.contains("does not exist")
 }
 
 fn classify_conflict(message: &str) -> Option<&'static str> {
