@@ -1,0 +1,23 @@
+[package]
+name = "bevy-param-conflict-probe"
+version = "0.3.0"
+edition = "2024"
+publish = false
+description = "Test-time detection plugin for Bevy system parameter conflicts (Bevy 0.20.x)"
+readme = "README.md"
+
+[dependencies]
+bevy_app = "0.20.0"
+bevy_ecs = { version = "0.20.0", features = ["debug", "multi_threaded"] }
+bevy_utils = "0.20.0"
+log = "0.4"
+tracing = { version = "0.1", optional = true }
+
+[features]
+default = []
+tracing = ["dep:tracing"]
+
+[dev-dependencies]
+bevy = { version = "0.20.0", default-features = false, features = ["bevy_state", "bevy_log", "multi_threaded", "std"] }
+bevy_state = "0.20.0"
+serde_json = "1"
