@@ -10,7 +10,9 @@ use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::FilteredAccessSet;
 use bevy_ecs::schedule::ScheduleLabel;
-use bevy_ecs::system::{SystemMeta, SystemParam, SystemState};
+use bevy_ecs::system::{
+    SystemMeta, SystemParam, SystemParamValidationError, SystemState,
+};
 use bevy_ecs::world::unsafe_world_cell::UnsafeWorldCell;
 use bevy_param_conflict_probe::{
     ConflictTarget, ParamConflict, ParamConflictPlugin, ParamConflictReport, PROBE_VERSION,
@@ -413,8 +415,8 @@ unsafe impl SystemParam for PanickingParam {
         _system_meta: &SystemMeta,
         _world: UnsafeWorldCell<'world>,
         _change_tick: Tick,
-    ) -> Self::Item<'world, 'state> {
-        PanickingParam
+    ) -> Result<Self::Item<'world, 'state>, SystemParamValidationError> {
+        Ok(PanickingParam)
     }
 }
 
@@ -444,8 +446,8 @@ unsafe impl SystemParam for ExtractLikeParam {
         _system_meta: &SystemMeta,
         _world: UnsafeWorldCell<'world>,
         _change_tick: Tick,
-    ) -> Self::Item<'world, 'state> {
-        ExtractLikeParam
+    ) -> Result<Self::Item<'world, 'state>, SystemParamValidationError> {
+        Ok(ExtractLikeParam)
     }
 }
 
@@ -779,9 +781,9 @@ fn system_names_enabled_in_test_build() {
 }
 
 #[test]
-fn version_metadata_matches_bevy_018_archive_line() {
-    assert_eq!(PROBE_VERSION, "0.1.0");
-    assert_eq!(SUPPORTED_BEVY_MINOR, "0.18");
+fn version_metadata_matches_bevy_019_archive_line() {
+    assert_eq!(PROBE_VERSION, "0.2.0");
+    assert_eq!(SUPPORTED_BEVY_MINOR, "0.19");
 }
 
 #[test]

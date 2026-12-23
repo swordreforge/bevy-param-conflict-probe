@@ -18,16 +18,16 @@
 //!
 //! # Version compatibility
 //!
-//! This crate line (`0.1.x`) targets **Bevy 0.18.x** (minimum `0.18.0`).
-//! Later crate lines target later Bevy releases (`0.3.x` targets Bevy
-//! `0.20.x`). One crate version only supports one Bevy minor series; see
+//! This crate line (`0.2.x`) targets **Bevy 0.19.x** (minimum `0.19.0`).
+//! Other crate lines: `0.1.x` targets Bevy `0.18.x`; `0.3.x` targets Bevy
+//! `0.20.x`. One crate version only supports one Bevy minor series; see
 //! `README.md` and `docs/versioning.md`.
 
-/// Crate version of this detection plugin (`0.1.0` for the Bevy 0.18.x line).
+/// Crate version of this detection plugin (`0.2.0` for the Bevy 0.19.x line).
 pub const PROBE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Bevy minor series supported by this crate line.
-pub const SUPPORTED_BEVY_MINOR: &str = "0.18";
+pub const SUPPORTED_BEVY_MINOR: &str = "0.19";
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};

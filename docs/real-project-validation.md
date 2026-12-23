@@ -1,4 +1,32 @@
-# 外部真实项目验证记录（Bevy 0.18.x / 插件 0.1.0）
+# 外部真实项目验证记录（Bevy 0.18.x / 0.19.x）
+
+## 0.19.x 验证（插件 0.2.0）
+
+验证日期：2026-12-23
+验证插件：`bevy-param-conflict-probe` 0.2.0（分支 `release/bevy-0.19`，tag `v0.2.0`）
+
+| 项目 | 仓库/路径 | 提交 | Bevy | 模式 | 扫描 schedule 数 | 冲突 | other_init_panics | 结果 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bevy-narcissu（视觉小说） | [swordreforge/bevy-narcissu](https://github.com/swordreforge/bevy-narcissu)，`/home/swordreforge/projects/bevy-narcissu` | `854ecf5` | 0.19.0（Cargo.lock 固定） | `examples/minimal` 下 `cargo run`；`scan_app` 与 `finish()+scan_all_apps` | 27（Main）+ RenderExtractApp | 0 | 0 | 通过，无噪声 |
+| bevy_n3ri_os（伪 OS 桌面） | `/home/swordreforge/projects/bevy_n3ri_os` | `2a5ba63` | 0.19.1（Cargo.lock） | `examples/minimal` 下 `cargo run -p n3ri-minimal`（默认资源 + `--features embed-assets`） | 15 | 0 | 0 | 通过，两种模式均无冲突/噪声 |
+
+说明：
+
+- **bevy-narcissu**：按提示在 `examples/minimal` 目录下运行（资源位于 `examples/minimal/assets`）。
+  使用 `ParamConflictPlugin` 的 `finish()` + `scan_all_apps` 复测 Render 子 App 同样为
+  `conflicts=0, other_init_panics=0`，确认 0.18 线的 Render Extract 噪声修复在 0.19 生效。
+  覆盖 12 个 `OnEnter/OnExit` 状态 schedule、`Startup/Update/PreUpdate/PostUpdate/FixedMain` 等。
+- **bevy_n3ri_os**：代码量较大的真实桌面项目（含 Servo/Live2D/UI/Agent 等插件）。
+  直接在其仓库目录内编译运行，默认模式与 `embed-assets`（`bevy_embedded_assets` 0.16）模式
+  都扫描到 15 个 schedule，0 冲突、0 初始化噪声。
+  本机链接时遇到系统 `libcrypto-awslc` 与 `aws-lc-sys 0.45` 符号不匹配，设置
+  `AWS_LC_SYS_USE_SYSTEM=0` 让 `aws-lc-sys` 从源码构建后通过；这是本机环境问题，与项目/插件无关。
+- 两个项目验证后均已还原临时补丁（`git checkout -- Cargo.lock examples/minimal/Cargo.toml examples/minimal/src/main.rs`），
+  目标目录保留各自项目内的 `target/`，未占用 `/tmp`。
+
+---
+
+## 0.18.x 验证（插件 0.1.0）
 
 验证日期：2026-12-23
 验证插件：`bevy-param-conflict-probe` 0.1.0（分支 `release/bevy-0.18`，tag `v0.1.0`）

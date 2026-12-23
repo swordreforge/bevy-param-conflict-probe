@@ -7,15 +7,14 @@ Bevy 每个次版本都有破坏性 API 变化，Rust/Cargo 无法在同一个 c
 
 - 一个检测插件版本只支持一个 Bevy 次版本序列；
 - 版本号本身即可判断适配的 Bevy 版本；
-- 旧版本线保持只读存档，不再反向兼容新 Bevy；
-- 先从 Bevy 0.18.x 做真实项目测试：0.18 生态覆盖的现有游戏/项目更多。
+- 旧版本线保持只读存档，不再反向兼容新 Bevy。
 
 ## 当前映射
 
 | 检测插件版本 | 支持 Bevy | 存档 | 状态 |
 | --- | --- | --- | --- |
-| **0.1.x** | **0.18.x**（最低 0.18.0） | 分支 `release/bevy-0.18`，tag `v0.1.0` | 当前分支 |
-| 0.2.x | —（预留给 0.19.x，如有需要） | — | 未发布 |
+| 0.1.x | 0.18.x（最低 0.18.0） | 分支 `release/bevy-0.18`，tag `v0.1.0` | 已存档，含外部真实项目验证 |
+| **0.2.x** | **0.19.x**（最低 0.19.0） | 分支 `release/bevy-0.19`，tag `v0.2.0` | 当前分支 |
 | 0.3.x | 0.20.x（最低 0.20.0） | 分支 `main`，tag `v0.3.0` | 已存档 |
 
 > 命名规律：插件 minor 与 Bevy minor 不是数值相等，而是逐条版本线对应；
@@ -23,16 +22,17 @@ Bevy 每个次版本都有破坏性 API 变化，Rust/Cargo 无法在同一个 c
 
 ## 存档操作约定
 
-- 每个发布存档打 tag：`v0.1.0`（Bevy 0.18.x）、`v0.3.0`（Bevy 0.20.x）；
+- 每个发布存档打 tag：`v0.1.0`（Bevy 0.18.x）、`v0.2.0`（Bevy 0.19.x）、`v0.3.0`（Bevy 0.20.x）；
 - 历史存档通过 tag / 分支取出：
 
   ```bash
   git checkout v0.1.0   # Bevy 0.18.x
+  git checkout v0.2.0   # Bevy 0.19.x
   git checkout v0.3.0   # Bevy 0.20.x
   ```
 
-- 若未来需要 Bevy 0.19 或 0.21 线：拉新分支/新 crate 版本，升级依赖与 API 后重新跑完整测试，
-  再打新 tag；不要覆盖已有 tag；
+- 新 Bevy 次版本线：拉新分支/新 crate 版本，升级依赖与 API 后重新跑完整测试，再打新 tag；
+  不要覆盖已有 tag；
 - `Cargo.lock` 随存档一起提交，保证测试环境可复现；
 - 兼容声明写在：
   - `Cargo.toml` 的 `version`、`description` 与依赖版本
@@ -48,6 +48,9 @@ Bevy 每个次版本都有破坏性 API 变化，Rust/Cargo 无法在同一个 c
 # Bevy 0.18.x
 bevy-param-conflict-probe = { git = "…", tag = "v0.1.0" }
 
+# Bevy 0.19.x
+bevy-param-conflict-probe = { git = "…", tag = "v0.2.0" }
+
 # Bevy 0.20.x
 bevy-param-conflict-probe = { git = "…", tag = "v0.3.0" }
 ```
@@ -57,12 +60,17 @@ bevy-param-conflict-probe = { git = "…", tag = "v0.3.0" }
 
 ## 不同 Bevy 版本线的代码差异
 
-核心扫描逻辑在两个版本线保持一致（Bevy 0.18 → 0.20 的 `ScheduleGraph::systems`、
-`Schedules::iter_mut`、`System::initialize`、`Plugin::finish`、`MainScheduleOrder` 等公开 API 形态基本一致）。
+核心扫描逻辑在 0.18 → 0.20 保持一致（`ScheduleGraph::systems`、`Schedules::iter_mut`、
+`System::initialize`、`Plugin::finish`、`MainScheduleOrder` 等公开 API 形态基本一致）。
 主要适配点：
 
-- `SystemParam::init_access`：0.18 使用 `FilteredAccessSet`，0.20 改为 `SystemAccess`
-  （仅影响测试里的自定义 `SystemParam` 实现，插件库本身不实现 `SystemParam`）
-- `System::initialize` 返回值：0.18 为 `FilteredAccessSet`，0.20 为 `SystemAccess`（插件忽略返回值）
-- observer 事件：0.18 为 `On<Add, A>`，0.20 为 `On<Add<A>>`（仅影响测试）
-- 其他 0.20 报告/配置能力（`ScanScope`、JSON、fallback hook 等）已在 0.1.0 中同步移植并验证
+| 项目 | 0.18.x（0.1.x） | 0.19.x（0.2.x） | 0.20.x（0.3.x） |
+| --- | --- | --- | --- |
+| `SystemParam::init_access` 访问集参数 | `FilteredAccessSet` | `FilteredAccessSet` | `SystemAccess` |
+| `System::initialize` 返回值 | `FilteredAccessSet` | `FilteredAccessSet` | `SystemAccess` |
+| `SystemParam::get_param` 返回 | `Self::Item` | `Result<Self::Item, SystemParamValidationError>` | `Result<Self::Item, SystemParamValidationError>` |
+| observer 事件写法（测试） | `On<Add, A>` | `On<Add, A>` | `On<Add<A>>` |
+
+插件库本身不实现 `SystemParam`，因此 `init_access` / `get_param` 的差异只影响测试里的自定义
+`SystemParam`。其他 0.20 报告/配置能力（`ScanScope`、JSON、fallback hook、Render Extract 噪声修复等）
+已在 0.2.0 中同步包含并验证。
